@@ -1,5 +1,5 @@
 // Offline gyorsítótár az app saját fájljaihoz. Új verziónál növeld a számot.
-const CACHE = 'napiparancs-v3';
+const CACHE = 'napiparancs-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

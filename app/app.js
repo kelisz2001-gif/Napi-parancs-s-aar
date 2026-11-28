@@ -160,6 +160,7 @@ function importFromHash() {
     }
     events.sort((a, b) => new Date(a.start) - new Date(b.start));
     store.set('calCache', { day: dayKey(new Date()), at: Date.now(), events });
+    store.set('calEver', true);
     history.replaceState(null, '', APP_URL);
     return 'brief';
   }
@@ -343,6 +344,83 @@ $('#importInput').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+/* ---------- Eligazítás (bevezető) ---------- */
+let introStep = 0;
+let introReturn = null;
+const introSteps = [
+  () => L('1/5  MIRE VALÓ') + THIN +
+    H('', 'Napi ciklus, két lépésben:') + BLANK +
+    H('REGGEL    ', 'NAPIPARANCS – mi a helyzet, mik a célok, mi a mai ütemterv.') +
+    H('NAPKÖZBEN ', 'végrehajtás.') +
+    H('ESTE      ', 'JELENTÉS (AAR) – 4 kérdés: mi volt a terv, mi történt, miért volt eltérés, mit csinálsz legközelebb másképp.') + BLANK +
+    H('', 'A célok (hosszú távú és heti) reggel és este is előtted vannak.'),
+  () => L('2/5  A NÉGY FÜL (lent)') + THIN +
+    H('PARANCS  ', 'A mai napiparancs. A [ ] jelre koppintva pipálod a heti célt.') +
+    H('JELENTÉS ', 'Esti AAR. Amit beírsz, magától mentődik. A [<] [>] jellel korábbi napra lapozol.') +
+    H('NAPLÓ    ', 'Az elmúlt 28 nap (X = leadva) és a korábbi jelentések.') +
+    H('BEÁLL.   ', 'Naptár-parancs, emlékeztetők, mentés.') + BLANK +
+    H('', 'A szögletes zárójeles szöveg mindig gomb, pl. [CÉLOK MÓDOSÍTÁSA].'),
+  () => L('3/5  HONNAN JÖN A NAPTÁR') + THIN +
+    H('', 'Az app nem fér hozzá közvetlenül az iCloud-naptárhoz. Ezt egy iPhone-parancs végzi:') + BLANK +
+    H('1. ', 'A „Napi brief” parancs kiolvassa a mai eseményeidet.') +
+    H('2. ', 'Megnyitja ezt az appot, és átadja őket.') +
+    H('3. ', 'Az app beírja őket a 3. VÉGREHAJTÁS pontba.') + BLANK +
+    H('', 'Reggel egy automatizálás magától lefuttatja. Napközben a [NAPTÁR BEOLVASÁSA] gomb frissít.') +
+    H('', 'Az összerakás lépései: BEÁLL. fül, 1. pont.'),
+  () => {
+    const ever = store.get('calEver', false);
+    const auto = store.get('autoDone', false);
+    const wk = goals.weeks[currentWeekKey()] || [];
+    const box = (ok) => `[${ok ? 'X' : '&nbsp;'}] `;
+    return L('4/5  ELSŐ BEÁLLÍTÁS (ellenőrzőlista)') + THIN +
+      H(box(true), 'App megnyitva ebben a böngészőben.', 3, 4) +
+      H(box(ever), `„Napi brief” parancs összerakva és lefutott.${ever ? '' : ' <button class="tx" data-goto="settings">[HOGYAN?]</button>'}`, 3, 4) +
+      H(`<button class="tx" id="autoToggle">${box(auto)}</button>`, 'Reggeli és esti automatizálás beállítva. (Ezt te pipálod ki.)', 3, 4) +
+      H(box(goals.long.length > 0), 'Legalább 1 hosszú távú cél.', 3, 4) +
+      H(box(wk.length > 0), 'Legalább 1 heti cél.', 3, 4) + BLANK +
+      H('', 'Célt a PARANCS fülön veszel fel: [CÉLOK MÓDOSÍTÁSA].') +
+      H('', '<span class="dim">Nem kell most mindennek készen lennie. A lista később is itt van: BEÁLL. → [ELIGAZÍTÁS ÚJRA].</span>');
+  },
+  () => L('5/5  ADATAID') + THIN +
+    H('', 'Minden adat csak ezen a telefonon, ebben a böngészőben van. Szerverre semmi nem megy.') + BLANK +
+    H('- ', 'Mindig ugyanabban a böngészőben használd (amit a parancs megnyit).') +
+    H('- ', 'Ha 7 napig nem nyitod meg, a böngésző törölheti az adatokat.') +
+    H('- ', 'Mentés: BEÁLL. → [EXPORTÁLÁS]. Hetente egyszer elég.') + BLANK +
+    H('', 'Ennyi. Indulhat.'),
+];
+function renderIntro() {
+  const last = introStep === introSteps.length - 1;
+  $('#view-intro').innerHTML = L('ELIGAZÍTÁS') + RULE + introSteps[introStep]() + RULE +
+    L(`${introStep > 0 ? '<button class="tx" id="introPrev">[&lt; VISSZA]</button>   ' : ''}<button class="tx" id="introNext">${last ? '[KEZDÉS]' : '[TOVÁBB &gt;]'}</button>`) +
+    (last ? '' : L('<button class="tx dim" id="introSkip">[KIHAGYÁS]</button>'));
+}
+function openIntro(step = 0) {
+  introStep = step;
+  $$('.view').forEach((v) => { v.hidden = v.id !== 'view-intro'; });
+  $('.tabs').hidden = true;
+  renderIntro(); window.scrollTo(0, 0);
+}
+function closeIntro() {
+  store.set('introSeen', true);
+  $('.tabs').hidden = false;
+  showTab(introReturn || startTab());
+}
+// A „[HOGYAN?]” gomb a beállításokra visz: előtte lezárjuk az eligazítást.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#view-intro [data-goto]')) { store.set('introSeen', true); $('.tabs').hidden = false; }
+}, true);
+document.addEventListener('click', (e) => {
+  const id = e.target.closest('button')?.id;
+  if (!id || $('#view-intro').hidden) return;
+  if (id === 'introNext') {
+    if (introStep < introSteps.length - 1) { introStep++; renderIntro(); window.scrollTo(0, 0); } else closeIntro();
+  }
+  if (id === 'introPrev') { introStep--; renderIntro(); window.scrollTo(0, 0); }
+  if (id === 'introSkip') closeIntro();
+  if (id === 'autoToggle') { store.set('autoDone', !store.get('autoDone', false)); renderIntro(); }
+});
+$('#openIntro').addEventListener('click', () => { introReturn = 'settings'; openIntro(0); });
+
 /* ---------- Indítás ---------- */
 function startTab() {
   return (new Date().getHours() < 4 || nowMinutes() >= minutesOf(settings.evening) - 60) ? 'aar' : 'brief';
@@ -350,7 +428,8 @@ function startTab() {
 setInterval(() => {
   if (!$('#view-brief').hidden && !goalsEditing) renderBrief();
 }, 30000);
-showTab(importFromHash() || startTab());
+const firstTab = importFromHash();
+if (!store.get('introSeen', false)) { introReturn = firstTab; openIntro(0); } else showTab(firstTab || startTab());
 
 window.addEventListener('hashchange', () => { const t = importFromHash(); if (t) showTab(t); });
 document.addEventListener('visibilitychange', () => {
