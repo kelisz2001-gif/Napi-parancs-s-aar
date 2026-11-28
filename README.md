@@ -37,7 +37,7 @@ Soronként egy esemény: `KEZDÉS|VÉGE|EGÉSZ_NAPOS|CÍM`, például `09:00|10:
 
 A repó **privát**, ezért ingyenes fiókkal a GitHub Pages nem működik rajta. Két lehetőséged van:
 
-- **A) GitHub Pages:** tedd a repót publikussá (vagy legyen GitHub Pro-d). Utána *Settings → Pages → Source: GitHub Actions*, és vidd be (merge) ezt az ágat a `main`-be. A cím: `https://kelisz2001-gif.github.io/Napi-parancs-s-aar/`
+- **A) GitHub Pages:** tedd a repót publikussá (vagy legyen GitHub Pro-d), majd *Settings → Pages → Source: GitHub Actions*. Utána minden push kiteszi az `app/` mappát. A cím: `https://kelisz2001-gif.github.io/Napi-parancs-s-aar/`
 - **B) Netlify Drop (privát repóval is megy):** nyisd meg a https://app.netlify.com/drop oldalt, és húzd rá az `app/` mappát.
 
 ### 2. A „Napi brief” parancs
