@@ -1,13 +1,13 @@
 # Napi parancs & AAR
 
-Telefonos webapp (PWA) két napi rutinhoz:
+Telefonos webapp két napi rutinhoz. **Megjelenés: sima szöveg, katonai parancs formában**: egy betűtípus (gépírásos), egy szín, kártyák és ikonok nélkül.
 
-| Fül | Mit csinál |
+| Fül | Mit mutat |
 |---|---|
-| ☀ **Reggel** | **Célok** (hosszú táv + e heti, pipálható, haladásjelzővel) és a mai **iCloud/iPhone-naptár** idővonalon |
-| ✎ **Este** | Ugyanazok a célok felül, alattuk az AAR 4 kérdése: Mi volt a terv? · Mi történt valójában? · Miért volt eltérés? · Mit csinálok legközelebb másképp? |
-| ☰ **Napló** | 4 hetes áttekintő (melyik napon van kész AAR) és a korábbi AAR-ok |
-| ⚙ **Beállítás** | Útmutató a parancs összerakásához, emlékeztetők, adatmentés |
+| **PARANCS** | Napiparancs: 1. Helyzet (mai események) · 2. Feladat (hosszú távú és heti célok, pipálhatók) · 3. Végrehajtás (ütemterv a naptárból) · 4. Jelentés (az esti AAR határideje és állapota) |
+| **JELENTÉS** | Esti AAR: a kitűzött célok, alattuk a 4 kérdés (terv · valóság · eltérés oka · legközelebb másképp) |
+| **NAPLÓ** | Az elmúlt 28 nap `X`/`.` jelekkel és a korábbi jelentések szövege |
+| **BEÁLL.** | Útmutató a parancs összerakásához, emlékeztetők, adatmentés |
 
 Minden adat **csak a telefonodon** (a Safariban) tárolódik, szerver nincs.
 A heti célok hétfőnként üresen indulnak, a hosszú távúak megmaradnak.

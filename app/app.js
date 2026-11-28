@@ -14,10 +14,6 @@ const fromKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new 
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtLong = new Intl.DateTimeFormat('hu-HU', { year: 'numeric', month: 'long', day: 'numeric' });
-const fmtWeekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' });
-const fmtShort = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric', weekday: 'short' });
-const fmtMD = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric' });
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
@@ -36,13 +32,17 @@ const goals = Object.assign({ long: [], weeks: {} }, store.get('goals', {}));
 const saveGoals = () => store.set('goals', goals);
 ['gtoken', 'calConnected'].forEach(store.del); // v1 (Google) maradványok
 
-/* ---------- Fejléc ---------- */
-function renderHeader() {
-  const now = new Date();
-  $('#weekday').textContent = fmtWeekday.format(now);
-  $('#dateTitle').textContent = fmtLong.format(now);
-  $('#clock').textContent = hm(now);
-}
+/* ---------- Szöveges építőelemek ---------- */
+const WD = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' });
+const dDate = (d) => `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}. ${WD.format(d).toUpperCase()}`;
+const dMD = (d) => `${pad(d.getMonth() + 1)}.${pad(d.getDate())}.`;
+const L = (html, cls = 'ln') => `<div class="${cls}">${html}</div>`;
+// Függő behúzású sor: a jel (prefix) után tördelt szöveg a szöveg alá kerül.
+const H = (prefix, html, indent = 3, plen = [...prefix.replace(/<[^>]*>/g, '')].length) =>
+  `<div class="h" style="--in:${indent}ch;--h:${plen}ch">${prefix}${html}</div>`;
+const RULE = '<div class="rule"></div>';
+const THIN = '<div class="rule thin"></div>';
+const BLANK = '<div class="blank"></div>';
 
 /* ---------- Fülek ---------- */
 function showTab(name) {
@@ -72,34 +72,34 @@ function currentWeekKey() {
 }
 let goalsEditing = false;
 
-function goalsHtml() {
+function goalsHtml(indent) {
   const wk = currentWeekKey();
   const week = goals.weeks[wk] || [];
   const ws = fromKey(wk); const we = new Date(ws); we.setDate(ws.getDate() + 6);
   const done = week.filter((g) => g.done).length;
-  const pct = week.length ? Math.round((done / week.length) * 100) : 0;
-  const del = (sec, id) => (goalsEditing ? `<button class="gdel" data-gdel="${sec}:${id}" aria-label="Törlés">✕</button>` : '');
-  const add = (sec, ph) => (goalsEditing ? `<form class="gadd" data-gadd="${sec}"><input name="t" placeholder="${ph}" maxlength="140" enterkeyhint="done"><button class="btn">+</button></form>` : '');
-
-  const longList = goals.long.length
-    ? `<ul class="glong">${goals.long.map((g) => `<li><span>${esc(g.text)}</span>${del('long', g.id)}</li>`).join('')}</ul>`
-    : (goalsEditing ? '' : '<p class="gempty">Még nincs hosszú távú cél.</p>');
-  const weekList = week.length
-    ? `<ul class="gweek">${week.map((g) => `<li class="${g.done ? 'done' : ''}"><label><input type="checkbox" data-gtoggle="${g.id}" ${g.done ? 'checked' : ''}><span>${esc(g.text)}</span></label>${del('week', g.id)}</li>`).join('')}</ul>`
-    : (goalsEditing ? '' : '<p class="gempty">Erre a hétre még nincs cél.</p>');
-
-  return `<div class="goals-head"><h2>Célok</h2><button class="link" data-gedit>${goalsEditing ? 'Kész' : 'Szerkesztés'}</button></div>
-    <div class="gsec">
-      <div class="glbl"><span>Hosszú táv</span></div>
-      ${longList}${add('long', 'Új hosszú távú cél…')}
-    </div>
-    <div class="gsec">
-      <div class="glbl"><span>E hét · ${esc(fmtMD.format(ws))} – ${esc(fmtMD.format(we))}</span>${week.length ? `<b>${done}/${week.length}</b>` : ''}</div>
-      ${week.length ? `<div class="gbar"><i style="width:${pct}%"></i></div>` : ''}
-      ${weekList}${add('week', 'Új heti cél…')}
-    </div>`;
+  const del = (sec, id) => (goalsEditing ? ` <button class="tx" data-gdel="${sec}:${id}">[TÖRÖL]</button>` : '');
+  const add = (sec) => (goalsEditing
+    ? `<form class="gadd h" style="--in:${indent + 3}ch" data-gadd="${sec}"><span>ÚJ:</span><input name="t" maxlength="140" enterkeyhint="done" aria-label="Új cél"><button class="tx">[+]</button></form>` : '');
+  const abc = 'abcdefghijklmnopqrstuvwxyz';
+  let h = '';
+  h += L('HOSSZÚ TÁVÚ CÉLOK:', 'h" style="--in:' + indent + 'ch');
+  h += goals.long.length
+    ? goals.long.map((g, i) => H(`${abc[i] || '-'}) `, esc(g.text) + del('long', g.id), indent + 3)).join('')
+    : H('', '– nincs kitűzve –', indent + 3);
+  h += add('long');
+  h += L(`HETI CÉLOK (${dMD(ws)}–${dMD(we)}):${week.length ? ` TELJESÍTVE ${done}/${week.length}` : ''}`, 'h" style="--in:' + indent + 'ch');
+  h += week.length
+    ? week.map((g) => H(`<button class="tx" data-gtoggle="${g.id}" aria-label="Teljesítve">[${g.done ? 'X' : '&nbsp;'}]</button> `,
+      `<span class="${g.done ? 'dim' : ''}">${esc(g.text)}</span>${del('week', g.id)}`, indent + 3, 4)).join('')
+    : H('', '– nincs kitűzve –', indent + 3);
+  h += add('week');
+  h += H('', `<button class="tx" data-gedit>${goalsEditing ? '[KÉSZ]' : '[CÉLOK MÓDOSÍTÁSA]'}</button>`, indent + 3);
+  return h;
 }
-function renderGoals() { $$('.goals').forEach((el) => { el.innerHTML = goalsHtml(); }); }
+function renderGoals() {
+  if (!$('#view-brief').hidden) renderBrief();
+  $('#view-aar .goals').innerHTML = goalsHtml(3);
+}
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-gedit]')) { goalsEditing = !goalsEditing; renderGoals(); return; }
@@ -111,11 +111,11 @@ document.addEventListener('click', (e) => {
     saveGoals(); renderGoals();
   }
 });
-document.addEventListener('change', (e) => {
+document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-gtoggle]');
   if (!t) return;
   const g = (goals.weeks[currentWeekKey()] || []).find((x) => x.id === t.dataset.gtoggle);
-  if (g) { g.done = t.checked; saveGoals(); renderGoals(); }
+  if (g) { g.done = !g.done; saveGoals(); renderGoals(); }
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('[data-gadd]');
@@ -171,62 +171,61 @@ function todaysEvents() {
   const c = store.get('calCache', null);
   return c && c.day === dayKey(new Date()) ? c : null;
 }
-function renderCalendar() {
-  const cache = todaysEvents();
-  const state = $('#calState');
-  state.hidden = !!cache;
-  state.innerHTML = cache ? '' : `<p>Ma még nem jött adat a naptárból.</p>
-    <a class="btn" href="${SHORTCUT_RUN}">„${SHORTCUT_NAME}” futtatása</a>
-    <p class="small muted" style="margin:10px 0 0">Még nincs ilyen parancsod? <button class="link" data-goto="settings">Összerakás lépésről lépésre</button></p>`;
-  $('#calUpdated').textContent = cache ? `Beolvasva ${hm(new Date(cache.at))}` : '';
-  drawTimeline(cache ? cache.events : []);
-}
-
-function drawTimeline(events) {
+function renderBrief() {
   const now = new Date();
-  const loaded = !!todaysEvents();
+  const cache = todaysEvents();
+  const events = cache ? cache.events : [];
   const allDay = events.filter((e) => e.allDay);
   const timed = events.filter((e) => !e.allDay);
-
-  $('#allDay').innerHTML = allDay.map((e) => `<span class="chip">${esc(e.title)}</span>`).join('');
-
-  const upcoming = timed.filter((e) => new Date(e.end) > now);
   const next = timed.find((e) => new Date(e.start) > now);
-  $('#statCount').textContent = loaded ? String(events.length) : '–';
-  $('#statFirst').textContent = timed.length ? hm(new Date(timed[0].start)) : '–';
-  if (next) {
-    const mins = Math.round((new Date(next.start) - now) / 60000);
-    $('#statNext').textContent = mins < 60 ? `${mins} perc` : hm(new Date(next.start));
-  } else {
-    $('#statNext').textContent = upcoming.length ? 'most' : '–';
-  }
+  const run = `<a class="tx" href="${SHORTCUT_RUN}">[NAPTÁR BEOLVASÁSA]</a>`;
+  let h = '';
 
-  const tl = $('#timeline');
-  if (!timed.length) {
-    tl.innerHTML = loaded ? '<li class="empty">Nincs időponthoz kötött esemény ma.</li>' : '';
-    return;
+  h += L('NAPIPARANCS');
+  h += L(dDate(now));
+  h += RULE;
+
+  h += L('1. HELYZET');
+  if (cache) {
+    h += H('', `Mai események: ${events.length}.`);
+    h += H('', `Első kezdés: ${timed.length ? hm(new Date(timed[0].start)) : 'nincs'}.`);
+    h += H('', next ? `Következő: ${hm(new Date(next.start))} ${esc(next.title)}.` : 'Következő: nincs.');
+    h += H('', `<span class="dim">Naptár beolvasva: ${hm(new Date(cache.at))}.</span> ${run}`);
+  } else {
+    h += H('', `Naptáradat: NINCS. ${run}`);
   }
-  let html = ''; let nowPlaced = false;
+  h += BLANK;
+
+  h += L('2. FELADAT');
+  h += goalsHtml(3);
+  h += BLANK;
+
+  h += L('3. VÉGREHAJTÁS (ütemterv)');
+  if (!cache) h += H('', 'Nincs adat. Lásd 1. pont.');
+  else if (!events.length) h += H('', 'Nincs időponthoz kötött feladat.');
+  allDay.forEach((e) => { h += H('EGÉSZ NAP   ', esc(e.title)); });
+  let nowPlaced = false;
+  const nowLine = () => H('', `&gt;&gt;&gt; MOST ${hm(now)}`);
   for (const e of timed) {
     const s = new Date(e.start); const en = new Date(e.end);
-    if (!nowPlaced && s > now) { html += `<li class="nowline"><span>most ${hm(now)}</span></li>`; nowPlaced = true; }
-    const cls = en <= now ? 'past' : (s <= now ? 'now' : '');
-    if (cls === 'now') nowPlaced = true;
-    html += `<li class="ev ${cls}">
-      <div class="t"><b>${hm(s)}</b>${hm(en)}</div><span class="dot"></span>
-      <div class="body"><div class="title">${esc(e.title)}</div></div></li>`;
+    if (!nowPlaced && s > now) { h += nowLine(); nowPlaced = true; }
+    let status = '';
+    if (en <= now) status = ' – LEZÁRVA';
+    else if (s <= now) { status = ' – FOLYAMATBAN'; nowPlaced = true; }
+    const row = H(`${hm(s)}–${hm(en)} `, `${esc(e.title)}${status}`);
+    h += en <= now ? row.replace('class="h"', 'class="h past"') : row;
   }
-  if (!nowPlaced) html += `<li class="nowline"><span>most ${hm(now)}</span></li>`;
-  tl.innerHTML = html;
-}
+  if (timed.length && !nowPlaced) h += nowLine();
+  h += BLANK;
 
-function renderBrief() {
-  const late = nowMinutes() >= minutesOf(settings.evening) || new Date().getHours() < 4;
-  $('#aarNudge').hidden = !(late && !isFilled(aars[aarDefaultDay()]));
-  renderGoals();
-  renderCalendar();
+  const filed = isFilled(aars[aarDefaultDay()]);
+  h += L('4. JELENTÉS');
+  h += H('', `Esti jelentés (AAR) határideje: ${settings.evening}.`);
+  h += H('', `Állapot: ${filed ? 'LEADVA.' : 'NINCS LEADVA.'}${filed ? '' : ' <button class="tx" data-goto="aar">[JELENTÉS ÍRÁSA]</button>'}`);
+  h += RULE;
+
+  $('#view-brief').innerHTML = h;
 }
-$('#calRefresh').setAttribute('href', SHORTCUT_RUN);
 
 /* ---------- AAR ---------- */
 let aarDay = aarDefaultDay();
@@ -234,12 +233,12 @@ let saveTimer = null;
 function renderAar() {
   const d = fromKey(aarDay);
   const todayKey = dayKey(new Date());
-  $('#aarDate').textContent = (aarDay === todayKey ? 'Ma · ' : '') + fmtShort.format(d);
+  $('#aarDate').textContent = dDate(d) + (aarDay === todayKey ? ' (MA)' : '');
   $('#aarNext').disabled = aarDay >= todayKey;
   const e = aars[aarDay] || {};
   const f = $('#aarForm');
   ['plan', 'actual', 'why', 'next'].forEach((k) => { f.elements[k].value = e[k] || ''; });
-  $('#aarStatus').textContent = e.savedAt ? `Mentve ${hm(new Date(e.savedAt))}` : 'A beírt szöveg automatikusan mentődik.';
+  $('#aarStatus').textContent = e.savedAt ? `MENTVE: ${hm(new Date(e.savedAt))}` : 'A beírt szöveg automatikusan mentődik.';
   renderGoals();
 }
 function shiftAar(delta) {
@@ -251,7 +250,7 @@ function shiftAar(delta) {
 $('#aarPrev').addEventListener('click', () => shiftAar(-1));
 $('#aarNext').addEventListener('click', () => shiftAar(1));
 $('#aarForm').addEventListener('input', () => {
-  $('#aarStatus').textContent = 'Mentés…';
+  $('#aarStatus').textContent = 'MENTÉS…';
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const f = $('#aarForm');
@@ -259,7 +258,7 @@ $('#aarForm').addEventListener('input', () => {
     ['plan', 'actual', 'why', 'next'].forEach((k) => { entry[k] = f.elements[k].value; });
     if (isFilled(entry)) aars[aarDay] = entry; else delete aars[aarDay];
     saveAars();
-    $('#aarStatus').textContent = `Mentve ${hm(new Date())}`;
+    $('#aarStatus').textContent = `MENTVE: ${hm(new Date())}`;
   }, 500);
 });
 
@@ -267,24 +266,30 @@ $('#aarForm').addEventListener('input', () => {
 function renderLog() {
   const today = new Date();
   const start = new Date(today); start.setDate(start.getDate() - 27);
-  let sq = '<div class="lbl">Elmúlt 4 hét (zöld = kész AAR)</div>';
+  let marks = '';
   for (let i = 0; i < 28; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
-    const k = dayKey(d);
-    sq += `<div class="sq ${isFilled(aars[k]) ? 'done' : ''} ${k === dayKey(today) ? 'today' : ''}" title="${k}">${d.getDate()}</div>`;
+    marks += (isFilled(aars[dayKey(d)]) ? 'X' : '.') + (i % 7 === 6 ? ' ' : '');
   }
-  $('#streak').innerHTML = sq;
+  let h = L('NAPLÓ') + RULE;
+  h += L(`ELMÚLT 28 NAP (${dMD(start)}–${dMD(today)})`);
+  h += H('', marks.trim());
+  h += H('', '<span class="dim">X = leadva, . = hiányzik</span>');
+  h += RULE;
 
   const keys = Object.keys(aars).filter((k) => isFilled(aars[k])).sort().reverse();
-  if (!keys.length) { $('#logList').innerHTML = '<div class="empty">Még nincs mentett AAR.</div>'; return; }
-  const labels = { plan: 'Terv', actual: 'Valóság', why: 'Eltérés oka', next: 'Legközelebb másképp' };
-  $('#logList').innerHTML = keys.map((k) => {
+  if (!keys.length) h += L('Nincs leadott jelentés.');
+  const labels = { plan: '1. TERV: ', actual: '2. VALÓSÁG: ', why: '3. ELTÉRÉS OKA: ', next: '4. LEGKÖZELEBB: ' };
+  keys.forEach((k, i) => {
     const e = aars[k];
-    const dl = Object.entries(labels).filter(([f]) => (e[f] || '').trim())
-      .map(([f, l]) => `<dt>${l}</dt><dd>${esc(e[f])}</dd>`).join('');
-    return `<details><summary><span>${esc(fmtShort.format(fromKey(k)))}</span><small>${esc((e.next || e.plan || '').slice(0, 40))}</small></summary>
-      <dl>${dl}</dl><button class="btn ghost small" data-edit="${k}">Szerkesztés</button><div style="height:12px"></div></details>`;
-  }).join('');
+    h += L(dDate(fromKey(k)));
+    for (const [f, l] of Object.entries(labels)) {
+      h += H(l, (e[f] || '').trim() ? esc(e[f].trim()) : '–');
+    }
+    h += H('', `<button class="tx" data-edit="${k}">[MÓDOSÍTÁS]</button>`);
+    if (i < keys.length - 1) h += THIN;
+  });
+  $('#view-log').innerHTML = h;
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-edit]');
@@ -342,17 +347,14 @@ $('#importInput').addEventListener('change', async (e) => {
 function startTab() {
   return (new Date().getHours() < 4 || nowMinutes() >= minutesOf(settings.evening) - 60) ? 'aar' : 'brief';
 }
-renderHeader();
 setInterval(() => {
-  renderHeader();
-  if (!$('#view-brief').hidden) drawTimeline(todaysEvents()?.events || []);
+  if (!$('#view-brief').hidden && !goalsEditing) renderBrief();
 }, 30000);
 showTab(importFromHash() || startTab());
 
 window.addEventListener('hashchange', () => { const t = importFromHash(); if (t) showTab(t); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  renderHeader();
   if ($('#view-aar').hidden) aarDay = aarDefaultDay();
   if (!$('#view-brief').hidden) renderBrief();
 });
