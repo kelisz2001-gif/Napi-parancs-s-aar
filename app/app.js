@@ -12,20 +12,29 @@ const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromKey = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtLong = new Intl.DateTimeFormat('hu-HU', { year: 'numeric', month: 'long', day: 'numeric' });
 const fmtWeekday = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' });
 const fmtShort = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric', weekday: 'short' });
+const fmtMD = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric' });
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 2600);
 }
 
-const settings = Object.assign({ clientId: '', morning: '07:00', evening: '21:00' }, store.get('settings', {}));
+const SHORTCUT_NAME = 'Napi brief';
+const SHORTCUT_RUN = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}`;
+const APP_URL = location.href.split('#')[0].split('?')[0];
+
+const settings = Object.assign({ evening: '21:00' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 const aars = store.get('aar', {});
 const saveAars = () => store.set('aar', aars);
+const goals = Object.assign({ long: [], weeks: {} }, store.get('goals', {}));
+const saveGoals = () => store.set('goals', goals);
+['gtoken', 'calConnected'].forEach(store.del); // v1 (Google) maradványok
 
 /* ---------- Fejléc ---------- */
 function renderHeader() {
@@ -54,130 +63,136 @@ function nowMinutes() { const d = new Date(); return d.getHours() * 60 + d.getMi
 function aarDefaultDay() { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return dayKey(d); }
 function isFilled(e) { return !!e && ['plan', 'actual', 'why', 'next'].some((k) => (e[k] || '').trim()); }
 
-/* ---------- Google Naptár ---------- */
-const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
-let gisPromise = null;
-function loadGis() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (!gisPromise) {
-    gisPromise = new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-      s.onload = res; s.onerror = () => { gisPromise = null; rej(new Error('A Google bejelentkezés nem töltődött be (nincs net?).')); };
-      document.head.appendChild(s);
-    });
+/* ---------- Célok ---------- */
+// A hét hétfőn kezdődik; hajnali 4-ig még az előző naphoz számít.
+function currentWeekKey() {
+  const x = fromKey(aarDefaultDay());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return dayKey(x);
+}
+let goalsEditing = false;
+
+function goalsHtml() {
+  const wk = currentWeekKey();
+  const week = goals.weeks[wk] || [];
+  const ws = fromKey(wk); const we = new Date(ws); we.setDate(ws.getDate() + 6);
+  const done = week.filter((g) => g.done).length;
+  const pct = week.length ? Math.round((done / week.length) * 100) : 0;
+  const del = (sec, id) => (goalsEditing ? `<button class="gdel" data-gdel="${sec}:${id}" aria-label="Törlés">✕</button>` : '');
+  const add = (sec, ph) => (goalsEditing ? `<form class="gadd" data-gadd="${sec}"><input name="t" placeholder="${ph}" maxlength="140" enterkeyhint="done"><button class="btn">+</button></form>` : '');
+
+  const longList = goals.long.length
+    ? `<ul class="glong">${goals.long.map((g) => `<li><span>${esc(g.text)}</span>${del('long', g.id)}</li>`).join('')}</ul>`
+    : (goalsEditing ? '' : '<p class="gempty">Még nincs hosszú távú cél.</p>');
+  const weekList = week.length
+    ? `<ul class="gweek">${week.map((g) => `<li class="${g.done ? 'done' : ''}"><label><input type="checkbox" data-gtoggle="${g.id}" ${g.done ? 'checked' : ''}><span>${esc(g.text)}</span></label>${del('week', g.id)}</li>`).join('')}</ul>`
+    : (goalsEditing ? '' : '<p class="gempty">Erre a hétre még nincs cél.</p>');
+
+  return `<div class="goals-head"><h2>Célok</h2><button class="link" data-gedit>${goalsEditing ? 'Kész' : 'Szerkesztés'}</button></div>
+    <div class="gsec">
+      <div class="glbl"><span>Hosszú táv</span></div>
+      ${longList}${add('long', 'Új hosszú távú cél…')}
+    </div>
+    <div class="gsec">
+      <div class="glbl"><span>E hét · ${esc(fmtMD.format(ws))} – ${esc(fmtMD.format(we))}</span>${week.length ? `<b>${done}/${week.length}</b>` : ''}</div>
+      ${week.length ? `<div class="gbar"><i style="width:${pct}%"></i></div>` : ''}
+      ${weekList}${add('week', 'Új heti cél…')}
+    </div>`;
+}
+function renderGoals() { $$('.goals').forEach((el) => { el.innerHTML = goalsHtml(); }); }
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-gedit]')) { goalsEditing = !goalsEditing; renderGoals(); return; }
+  const d = e.target.closest('[data-gdel]');
+  if (d) {
+    const [sec, id] = d.dataset.gdel.split(':');
+    if (sec === 'long') goals.long = goals.long.filter((g) => g.id !== id);
+    else { const wk = currentWeekKey(); goals.weeks[wk] = (goals.weeks[wk] || []).filter((g) => g.id !== id); }
+    saveGoals(); renderGoals();
   }
-  return gisPromise;
+});
+document.addEventListener('change', (e) => {
+  const t = e.target.closest('[data-gtoggle]');
+  if (!t) return;
+  const g = (goals.weeks[currentWeekKey()] || []).find((x) => x.id === t.dataset.gtoggle);
+  if (g) { g.done = t.checked; saveGoals(); renderGoals(); }
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-gadd]');
+  if (!f) return;
+  e.preventDefault();
+  const text = f.elements.t.value.trim();
+  if (!text) return;
+  const sec = f.dataset.gadd;
+  if (sec === 'long') goals.long.push({ id: uid(), text });
+  else { const wk = currentWeekKey(); (goals.weeks[wk] ||= []).push({ id: uid(), text, done: false }); }
+  saveGoals(); renderGoals();
+  const input = $(`.view:not([hidden]) [data-gadd="${sec}"] input`);
+  if (input) input.focus();
+});
+
+/* ---------- Naptár (iPhone Parancsokból) ----------
+   A „Napi brief” parancs így nyitja meg az appot:  …#cal=<URL-kódolt szöveg>
+   Soronként egy esemény:  KEZDÉS|VÉGE|EGÉSZ_NAPOS|CÍM   pl.  09:00|10:00|Nem|Csapatmegbeszélés   */
+function parseTime(s) {
+  const m = String(s).trim().match(/^(\d{1,2})[:.](\d{2})/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
 }
-function validToken() {
-  const t = store.get('gtoken', null);
-  return t && t.exp > Date.now() ? t.value : null;
-}
-async function requestToken(prompt) {
-  if (!settings.clientId) throw new Error('Előbb add meg a Client ID-t a Beállításokban.');
-  await loadGis();
-  return new Promise((res, rej) => {
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: settings.clientId,
-      scope: SCOPE,
-      callback: (r) => {
-        if (r.error) return rej(new Error(r.error_description || r.error));
-        store.set('gtoken', { value: r.access_token, exp: Date.now() + (Number(r.expires_in || 3600) - 60) * 1000 });
-        store.set('calConnected', true);
-        res(r.access_token);
-      },
-      error_callback: (e) => rej(new Error(e?.message || 'A bejelentkezés megszakadt.')),
-    });
-    client.requestAccessToken({ prompt });
-  });
-}
-async function gapi(path, token) {
-  const r = await fetch(`https://www.googleapis.com/calendar/v3/${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (r.status === 401) { store.del('gtoken'); const e = new Error('A bejelentkezés lejárt.'); e.auth = true; throw e; }
-  if (!r.ok) throw new Error(`Naptár hiba (${r.status})`);
-  return r.json();
-}
-async function fetchToday(token) {
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end = new Date(start); end.setDate(end.getDate() + 1);
-  const list = await gapi('users/me/calendarList?minAccessRole=reader', token);
-  const cals = (list.items || []).filter((c) => c.selected || c.primary);
-  const qs = `timeMin=${encodeURIComponent(start.toISOString())}&timeMax=${encodeURIComponent(end.toISOString())}&singleEvents=true&orderBy=startTime&maxResults=100`;
-  const results = await Promise.all(cals.map((c) =>
-    gapi(`calendars/${encodeURIComponent(c.id)}/events?${qs}`, token)
-      .then((d) => (d.items || []).map((e) => ({ e, color: c.backgroundColor })))
-      .catch(() => [])));
-  const events = results.flat()
-    .filter(({ e }) => e.status !== 'cancelled' && !(e.attendees || []).some((a) => a.self && a.responseStatus === 'declined'))
-    .map(({ e, color }) => ({
-      title: e.summary || '(nincs cím)',
-      allDay: !!e.start?.date,
-      start: e.start?.dateTime || e.start?.date,
-      end: e.end?.dateTime || e.end?.date,
-      location: e.location || '',
-      meet: e.hangoutLink || '',
-      color: color || '',
-    }))
-    .sort((a, b) => new Date(a.start) - new Date(b.start));
-  store.set('calCache', { day: dayKey(new Date()), at: Date.now(), events });
-  return events;
+function importFromHash() {
+  const h = location.hash;
+  if (h.startsWith('#cal=') || h === '#cal') {
+    let raw = '';
+    try { raw = decodeURIComponent(h.slice(5).replace(/\+/g, ' ')); } catch { raw = h.slice(5); }
+    const base = new Date(); base.setHours(0, 0, 0, 0);
+    const at = ([hh, mm]) => { const d = new Date(base); d.setHours(hh, mm, 0, 0); return d; };
+    const events = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const p = line.split('|');
+      if (p.length < 4) continue;
+      const st = parseTime(p[0]); const en = parseTime(p[1]);
+      const flag = p[2].trim().toLowerCase();
+      const title = p.slice(3).join('|').trim() || '(nincs cím)';
+      const allDay = ['igen', 'yes', 'true', '1'].includes(flag) || !st || (p[0].trim() === '00:00' && p[1].trim() === '00:00');
+      const s = st ? at(st) : at([0, 0]);
+      let e = en ? at(en) : at([23, 59]);
+      if (e <= s) e = at([23, 59]); // éjfélen átnyúló esemény
+      events.push({ title, allDay, start: s.toISOString(), end: e.toISOString() });
+    }
+    events.sort((a, b) => new Date(a.start) - new Date(b.start));
+    store.set('calCache', { day: dayKey(new Date()), at: Date.now(), events });
+    history.replaceState(null, '', APP_URL);
+    return 'brief';
+  }
+  if (h === '#aar' || h === '#brief') { history.replaceState(null, '', APP_URL); return h.slice(1); }
+  return null;
 }
 
-let calBusy = false;
-async function loadCalendar(interactive) {
-  if (calBusy) return;
-  calBusy = true;
-  try {
-    let token = validToken();
-    if (!token) {
-      if (!interactive) { renderCalendar(); return; }
-      token = await requestToken(store.get('calConnected', false) ? '' : 'consent');
-    }
-    try { await fetchToday(token); }
-    catch (e) {
-      if (!e.auth || !interactive) throw e;
-      token = await requestToken('');
-      await fetchToday(token);
-    }
-    renderCalendar();
-  } catch (e) {
-    renderCalendar(e.message);
-  } finally { calBusy = false; }
+function todaysEvents() {
+  const c = store.get('calCache', null);
+  return c && c.day === dayKey(new Date()) ? c : null;
 }
-
-function renderCalendar(err) {
+function renderCalendar() {
+  const cache = todaysEvents();
   const state = $('#calState');
-  const cache = store.get('calCache', null);
-  const today = dayKey(new Date());
-  const events = cache && cache.day === today ? cache.events : null;
-  state.hidden = true; state.innerHTML = '';
-
-  if (!settings.clientId) {
-    state.hidden = false;
-    state.innerHTML = '<p>A naptár még nincs beállítva.</p><button class="btn" data-goto="settings">Beállítás</button>';
-  } else if (!events) {
-    state.hidden = false;
-    state.innerHTML = `<p>${err ? esc(err) : 'Töltsd be a mai eseményeidet.'}</p><button class="btn" id="calLoadBtn">Naptár betöltése</button>`;
-    $('#calLoadBtn').addEventListener('click', () => loadCalendar(true));
-  } else if (err) {
-    state.hidden = false;
-    state.innerHTML = `<p class="small">${esc(err)} Az utoljára letöltött adatokat látod.</p>`;
-  }
-
-  $('#calUpdated').textContent = cache && cache.day === today ? `Frissítve ${hm(new Date(cache.at))}` : '';
-  drawTimeline(events || []);
+  state.hidden = !!cache;
+  state.innerHTML = cache ? '' : `<p>Ma még nem jött adat a naptárból.</p>
+    <a class="btn" href="${SHORTCUT_RUN}">„${SHORTCUT_NAME}” futtatása</a>
+    <p class="small muted" style="margin:10px 0 0">Még nincs ilyen parancsod? <button class="link" data-goto="settings">Összerakás lépésről lépésre</button></p>`;
+  $('#calUpdated').textContent = cache ? `Beolvasva ${hm(new Date(cache.at))}` : '';
+  drawTimeline(cache ? cache.events : []);
 }
 
 function drawTimeline(events) {
   const now = new Date();
+  const loaded = !!todaysEvents();
   const allDay = events.filter((e) => e.allDay);
   const timed = events.filter((e) => !e.allDay);
 
-  $('#allDay').innerHTML = allDay.map((e) => `<span class="chip" style="--c:${esc(e.color)}">${esc(e.title)}</span>`).join('');
+  $('#allDay').innerHTML = allDay.map((e) => `<span class="chip">${esc(e.title)}</span>`).join('');
 
   const upcoming = timed.filter((e) => new Date(e.end) > now);
   const next = timed.find((e) => new Date(e.start) > now);
-  $('#statCount').textContent = events.length ? String(events.length) : (store.get('calCache', null) ? '0' : '–');
+  $('#statCount').textContent = loaded ? String(events.length) : '–';
   $('#statFirst').textContent = timed.length ? hm(new Date(timed[0].start)) : '–';
   if (next) {
     const mins = Math.round((new Date(next.start) - now) / 60000);
@@ -188,8 +203,7 @@ function drawTimeline(events) {
 
   const tl = $('#timeline');
   if (!timed.length) {
-    tl.innerHTML = events.length || store.get('calCache', null)?.day === dayKey(now)
-      ? '<li class="empty">Nincs időponthoz kötött esemény ma.</li>' : '';
+    tl.innerHTML = loaded ? '<li class="empty">Nincs időponthoz kötött esemény ma.</li>' : '';
     return;
   }
   let html = ''; let nowPlaced = false;
@@ -198,10 +212,9 @@ function drawTimeline(events) {
     if (!nowPlaced && s > now) { html += `<li class="nowline"><span>most ${hm(now)}</span></li>`; nowPlaced = true; }
     const cls = en <= now ? 'past' : (s <= now ? 'now' : '');
     if (cls === 'now') nowPlaced = true;
-    const meta = [e.location && esc(e.location), e.meet && `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet</a>`].filter(Boolean).join(' · ');
-    html += `<li class="ev ${cls}" style="--c:${esc(e.color)}">
+    html += `<li class="ev ${cls}">
       <div class="t"><b>${hm(s)}</b>${hm(en)}</div><span class="dot"></span>
-      <div class="body"><div class="title">${esc(e.title)}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div></li>`;
+      <div class="body"><div class="title">${esc(e.title)}</div></div></li>`;
   }
   if (!nowPlaced) html += `<li class="nowline"><span>most ${hm(now)}</span></li>`;
   tl.innerHTML = html;
@@ -210,10 +223,10 @@ function drawTimeline(events) {
 function renderBrief() {
   const late = nowMinutes() >= minutesOf(settings.evening) || new Date().getHours() < 4;
   $('#aarNudge').hidden = !(late && !isFilled(aars[aarDefaultDay()]));
+  renderGoals();
   renderCalendar();
-  loadCalendar(false);
 }
-$('#calRefresh').addEventListener('click', () => loadCalendar(true));
+$('#calRefresh').setAttribute('href', SHORTCUT_RUN);
 
 /* ---------- AAR ---------- */
 let aarDay = aarDefaultDay();
@@ -227,6 +240,7 @@ function renderAar() {
   const f = $('#aarForm');
   ['plan', 'actual', 'why', 'next'].forEach((k) => { f.elements[k].value = e[k] || ''; });
   $('#aarStatus').textContent = e.savedAt ? `Mentve ${hm(new Date(e.savedAt))}` : 'A beírt szöveg automatikusan mentődik.';
+  renderGoals();
 }
 function shiftAar(delta) {
   const d = fromKey(aarDay); d.setDate(d.getDate() + delta);
@@ -252,7 +266,6 @@ $('#aarForm').addEventListener('input', () => {
 /* ---------- Napló ---------- */
 function renderLog() {
   const today = new Date();
-  // Utolsó 4 hét, hétfővel kezdve
   const start = new Date(today); start.setDate(start.getDate() - 27);
   let sq = '<div class="lbl">Elmúlt 4 hét (zöld = kész AAR)</div>';
   for (let i = 0; i < 28; i++) {
@@ -280,62 +293,14 @@ document.addEventListener('click', (e) => {
 
 /* ---------- Beállítások ---------- */
 function renderSettings() {
-  $('#clientId').value = settings.clientId;
-  $('#tMorning').value = settings.morning;
   $('#tEvening').value = settings.evening;
-  $('#calConnStatus').textContent = validToken() ? 'Csatlakoztatva.' : (store.get('calConnected', false) ? 'Korábban csatlakoztatva. A Reggel fülön frissíts.' : 'Nincs csatlakoztatva.');
+  $$('.appurl').forEach((el) => { el.textContent = APP_URL; });
 }
-$('#clientId').addEventListener('change', (e) => { settings.clientId = e.target.value.trim(); saveSettings(); store.del('gtoken'); renderSettings(); });
-$('#tMorning').addEventListener('change', (e) => { settings.morning = e.target.value || '07:00'; saveSettings(); });
 $('#tEvening').addEventListener('change', (e) => { settings.evening = e.target.value || '21:00'; saveSettings(); });
-$('#calConnect').addEventListener('click', async () => {
-  settings.clientId = $('#clientId').value.trim(); saveSettings();
-  try { await requestToken('consent'); await fetchToday(validToken()); toast('Naptár csatlakoztatva.'); }
-  catch (e) { toast(e.message); }
-  renderSettings();
-});
-$('#calDisconnect').addEventListener('click', async () => {
-  const t = validToken();
-  if (t && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(t, () => {});
-  ['gtoken', 'calConnected', 'calCache'].forEach(store.del);
-  renderSettings(); toast('Leválasztva.');
-});
-
-/* Emlékeztetők: ismétlődő naptáresemény */
-const APP_URL = location.href.split('#')[0].split('?')[0];
-function nextStamp(time) {
-  const [h, m] = time.split(':').map(Number);
-  const d = new Date(); d.setHours(h, m, 0, 0);
-  if (d <= new Date()) d.setDate(d.getDate() + 1);
-  const e = new Date(d.getTime() + 10 * 60000);
-  const f = (x) => `${x.getFullYear()}${pad(x.getMonth() + 1)}${pad(x.getDate())}T${pad(x.getHours())}${pad(x.getMinutes())}00`;
-  return [f(d), f(e)];
-}
-const REM = {
-  morning: { title: '☀ Reggeli brief', text: 'Nézd át a mai napot.' },
-  evening: { title: '✎ Esti AAR', text: 'Mi volt a terv? Mi történt? Miért? Mit csinálok másképp?' },
-};
-function gcalLink(kind) {
-  const [s, e] = nextStamp(settings[kind]);
-  const p = new URLSearchParams({
-    action: 'TEMPLATE', text: REM[kind].title, dates: `${s}/${e}`,
-    details: `${REM[kind].text}\n${APP_URL}`, recur: 'RRULE:FREQ=DAILY',
-  });
-  return `https://calendar.google.com/calendar/render?${p}`;
-}
-$('#remGcalMorning').addEventListener('click', () => window.open(gcalLink('morning'), '_blank'));
-$('#remGcalEvening').addEventListener('click', () => window.open(gcalLink('evening'), '_blank'));
-$('#remIcs').addEventListener('click', () => {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  const ev = (kind) => {
-    const [s, e] = nextStamp(settings[kind]);
-    return ['BEGIN:VEVENT', `UID:napiparancs-${kind}@local`, `DTSTAMP:${stamp}`, `DTSTART:${s}`, `DTEND:${e}`,
-      'RRULE:FREQ=DAILY', `SUMMARY:${REM[kind].title}`, `DESCRIPTION:${REM[kind].text}\\n${APP_URL}`, `URL:${APP_URL}`,
-      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${REM[kind].title}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'];
-  };
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Napi parancs//HU', ...ev('morning'), ...ev('evening'), 'END:VCALENDAR'].join('\r\n');
-  download('napi-parancs-emlekeztetok.ics', ics, 'text/calendar');
-});
+$$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+  const text = b.dataset.copy === 'aar' ? `${APP_URL}#aar` : `${APP_URL}#cal=`;
+  try { await navigator.clipboard.writeText(text); toast('Kimásolva.'); } catch { window.prompt('Másold ki:', text); }
+}));
 
 /* Export / import */
 function download(name, text, type) {
@@ -344,35 +309,52 @@ function download(name, text, type) {
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
 }
 $('#exportBtn').addEventListener('click', () => {
-  download(`aar-naplo-${dayKey(new Date())}.json`, JSON.stringify({ version: 1, aar: aars }, null, 2), 'application/json');
+  download(`napi-parancs-${dayKey(new Date())}.json`, JSON.stringify({ version: 2, aar: aars, goals }, null, 2), 'application/json');
 });
 $('#importInput').addEventListener('change', async (e) => {
   const file = e.target.files[0]; if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    const incoming = data.aar || {};
     let n = 0;
-    for (const [k, v] of Object.entries(incoming)) {
+    for (const [k, v] of Object.entries(data.aar || {})) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object') {
         if (!aars[k] || (v.savedAt || 0) > (aars[k].savedAt || 0)) { aars[k] = v; n++; }
       }
     }
-    saveAars(); toast(`${n} nap importálva.`);
+    saveAars();
+    if (data.goals && typeof data.goals === 'object') {
+      const ids = new Set(goals.long.map((g) => g.id));
+      (data.goals.long || []).forEach((g) => { if (g && g.id && !ids.has(g.id)) goals.long.push(g); });
+      for (const [wk, list] of Object.entries(data.goals.weeks || {})) {
+        if (!Array.isArray(list) || !/^\d{4}-\d{2}-\d{2}$/.test(wk)) continue;
+        const cur = goals.weeks[wk] ||= [];
+        const have = new Set(cur.map((g) => g.id));
+        list.forEach((g) => { if (g && g.id && !have.has(g.id)) cur.push(g); });
+      }
+      saveGoals();
+    }
+    toast(`${n} nap AAR + célok importálva.`);
   } catch { toast('Hibás fájl.'); }
   e.target.value = '';
 });
 
 /* ---------- Indítás ---------- */
+function startTab() {
+  return (new Date().getHours() < 4 || nowMinutes() >= minutesOf(settings.evening) - 60) ? 'aar' : 'brief';
+}
 renderHeader();
 setInterval(() => {
   renderHeader();
-  if (!$('#view-brief').hidden) drawTimeline((store.get('calCache', null)?.day === dayKey(new Date()) ? store.get('calCache').events : []));
+  if (!$('#view-brief').hidden) drawTimeline(todaysEvents()?.events || []);
 }, 30000);
-renderSettings();
-const startTab = (new Date().getHours() < 4 || nowMinutes() >= minutesOf(settings.evening) - 60) ? 'aar' : 'brief';
-showTab(startTab);
+showTab(importFromHash() || startTab());
+
+window.addEventListener('hashchange', () => { const t = importFromHash(); if (t) showTab(t); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { renderHeader(); if ($('#view-aar').hidden) aarDay = aarDefaultDay(); if (!$('#view-brief').hidden) renderBrief(); }
+  if (document.visibilityState !== 'visible') return;
+  renderHeader();
+  if ($('#view-aar').hidden) aarDay = aarDefaultDay();
+  if (!$('#view-brief').hidden) renderBrief();
 });
 
 if ('serviceWorker' in navigator) {

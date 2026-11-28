@@ -31,6 +31,8 @@
         <button class="link" data-goto="aar">Megnyitom →</button>
       </div>
 
+      <div class="card goals"></div>
+
       <div class="card summary" id="briefSummary">
         <div class="stat"><b id="statCount">–</b><span>esemény ma</span></div>
         <div class="stat"><b id="statFirst">–</b><span>első kezdés</span></div>
@@ -44,7 +46,7 @@
 
       <div class="row-end">
         <span class="muted small" id="calUpdated"></span>
-        <button class="btn ghost" id="calRefresh">↻ Frissítés</button>
+        <a class="btn ghost" id="calRefresh">↻ Frissítés</a>
       </div>
     </section>
 
@@ -55,6 +57,8 @@
         <div class="aar-date" id="aarDate"></div>
         <button class="btn ghost icon" id="aarNext" aria-label="Következő nap">›</button>
       </div>
+
+      <div class="card goals"></div>
 
       <form id="aarForm" class="aar" autocomplete="off">
         <label class="q">
@@ -94,31 +98,33 @@
     <!-- BEÁLLÍTÁSOK -->
     <section id="view-settings" class="view" hidden>
       <div class="card">
-        <h2>Google Naptár</h2>
-        <p class="muted small">Egyszeri beállítás: a Google Cloudban létrehozott <b>OAuth Client ID</b>. A lépéseket a README írja le.</p>
-        <label class="field">
-          <span>Client ID</span>
-          <input id="clientId" type="text" inputmode="url" placeholder="1234…apps.googleusercontent.com" spellcheck="false">
-        </label>
-        <div class="row">
-          <button class="btn" id="calConnect">Csatlakozás</button>
-          <button class="btn ghost" id="calDisconnect">Leválasztás</button>
-        </div>
-        <p class="muted small" id="calConnStatus"></p>
+        <h2>iPhone naptár → brief</h2>
+        <p class="muted small">Az app nem olvashatja közvetlenül az iCloud-naptárat. Ezt egy <b>„Napi brief”</b> nevű parancs végzi el: kiolvassa a mai eseményeket a telefonod naptárából, és megnyitja velük ezt az oldalt.</p>
+        <ol class="steps">
+          <li><b>Parancsok</b> app → <b>+</b> → nevezd el pontosan így: <code>Napi brief</code></li>
+          <li><b>Naptáresemények keresése</b> <i>(Find Calendar Events)</i><br>Szűrő: <i>Kezdő dátum</i> · <i>ma van</i>. Rendezés: <i>Kezdő dátum</i>, legrégebbi elöl.</li>
+          <li><b>Ismétlés mindegyikkel</b> <i>(Repeat with Each)</i>, a belsejébe egy <b>Szöveg</b> <i>(Text)</i>:
+            <div class="code">[Kezdő dátum] | [Záró dátum] | [Egész napos] | [Cím]</div>
+            Mindegyik az <i>Ismétlési elem</i> tulajdonsága. A két dátumnál: <i>Dátumformátum → Egyéni</i> → <code>HH:mm</code>.</li>
+          <li><b>Szöveg kombinálása</b> <i>(Combine Text)</i>: <i>Ismétlési eredmények</i>, elválasztó: <i>Új sor</i></li>
+          <li><b>URL-kódolás</b> <i>(URL Encode)</i>: a kombinált szöveg</li>
+          <li><b>URL-ek megnyitása</b> <i>(Open URLs)</i>, ezzel a címmel, a végére a kódolt szöveg:
+            <div class="code"><span class="appurl"></span>#cal=[URL-kódolt szöveg]</div>
+            <button class="btn ghost" data-copy="cal">Cím másolása</button></li>
+          <li>Tedd a parancsot a <b>főképernyőre</b> (a parancs ⓘ menüjében). Ez lesz az app ikonja: koppintásra friss naptárral nyílik meg.</li>
+        </ol>
+        <p class="muted small">Az app a Safariban fut, az adatai is ott vannak. Mindig a parancsból vagy a Safariból nyisd meg, ne kezdőképernyőre tett weboldalként.</p>
       </div>
 
       <div class="card">
-        <h2>Emlékeztetők</h2>
-        <p class="muted small">Ismétlődő naptáresemény lesz belőlük, így a riasztást a telefonod naptára küldi akkor is, ha az app zárva van.</p>
-        <div class="grid2">
-          <label class="field"><span>Reggeli brief</span><input id="tMorning" type="time"></label>
-          <label class="field"><span>Esti AAR</span><input id="tEvening" type="time"></label>
-        </div>
-        <div class="stack">
-          <button class="btn" id="remGcalMorning">Reggeli → Google Naptár</button>
-          <button class="btn" id="remGcalEvening">Esti → Google Naptár</button>
-          <button class="btn ghost" id="remIcs">Mindkettő .ics fájlként (iPhone)</button>
-        </div>
+        <h2>Emlékeztetők (Automatizálás)</h2>
+        <ol class="steps">
+          <li><b>Parancsok → Automatizálás → +</b> → <i>Napszak</i> → pl. 07:00, naponta → <i>Futtatás azonnal</i> → <b>Parancs futtatása: Napi brief</b></li>
+          <li>Még egy: <i>Napszak</i> → az esti időpont → <i>Futtatás azonnal</i> → <b>URL-ek megnyitása</b>:
+            <div class="code"><span class="appurl"></span>#aar</div>
+            <button class="btn ghost" data-copy="aar">Cím másolása</button></li>
+        </ol>
+        <label class="field"><span>Esti AAR időpontja (ettől fogva az app az AAR-ral nyílik meg)</span><input id="tEvening" type="time"></label>
       </div>
 
       <div class="card">
@@ -129,7 +135,7 @@
           <label class="btn ghost">Importálás<input id="importInput" type="file" accept="application/json" hidden></label>
         </div>
       </div>
-      <p class="muted small center">Napi parancs &amp; AAR · v1</p>
+      <p class="muted small center">Napi parancs &amp; AAR · v2</p>
     </section>
   </main>
 

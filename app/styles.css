@@ -185,3 +185,31 @@ h2 { margin: 0 0 6px; font-size: 17px; }
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px;
   max-width: calc(100% - 32px);
 }
+
+/* Célok */
+.goals-head { display: flex; justify-content: space-between; align-items: baseline; }
+.gsec + .gsec { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.glbl { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.glbl b { color: var(--text); font-variant-numeric: tabular-nums; }
+.goals ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.goals li { display: flex; align-items: center; gap: 8px; }
+.glong li > span { flex: 1; font-weight: 600; padding-left: 10px; border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.gweek label { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gweek input { width: 22px; height: 22px; accent-color: var(--ok); flex: none; }
+.gweek span { overflow-wrap: anywhere; }
+.gweek li.done span { text-decoration: line-through; color: var(--muted); }
+.gbar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; margin-bottom: 8px; }
+.gbar i { display: block; height: 100%; background: var(--ok); border-radius: 3px; transition: width .3s; }
+.gempty { margin: 0; font-size: 14px; color: var(--muted); }
+.gdel { background: none; border: 0; color: var(--muted); font-size: 16px; padding: 4px 8px; }
+.gadd { display: flex; gap: 6px; margin-top: 8px; }
+.gadd input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.gadd .btn { padding: 8px 14px; }
+
+/* Parancs-útmutató */
+.steps { margin: 8px 0; padding-left: 22px; display: grid; gap: 10px; font-size: 14px; }
+.steps i { color: var(--muted); }
+.steps .btn { margin-top: 6px; padding: 8px 12px; font-size: 14px; }
+code, .code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--surface-2); border-radius: 6px; padding: 1px 5px; }
+.code { display: block; padding: 8px 10px; margin-top: 6px; overflow-wrap: anywhere; }
+a.btn { text-decoration: none; }
