@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Napi parancs &amp; AAR</title>
+  <meta name="theme-color" content="#1b1f17">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Napi parancs">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="eyebrow" id="weekday"></div>
+      <h1 id="dateTitle"></h1>
+    </div>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <main>
+    <!-- REGGELI BRIEF -->
+    <section id="view-brief" class="view" hidden>
+      <div id="aarNudge" class="banner" hidden>
+        <span>Még nincs kész a mai AAR.</span>
+        <button class="link" data-goto="aar">Megnyitom →</button>
+      </div>
+
+      <div class="card summary" id="briefSummary">
+        <div class="stat"><b id="statCount">–</b><span>esemény ma</span></div>
+        <div class="stat"><b id="statFirst">–</b><span>első kezdés</span></div>
+        <div class="stat"><b id="statNext">–</b><span>következő</span></div>
+      </div>
+
+      <div id="calState" class="card state" hidden></div>
+
+      <div id="allDay" class="allday"></div>
+      <ol id="timeline" class="timeline"></ol>
+
+      <div class="row-end">
+        <span class="muted small" id="calUpdated"></span>
+        <button class="btn ghost" id="calRefresh">↻ Frissítés</button>
+      </div>
+    </section>
+
+    <!-- ESTI AAR -->
+    <section id="view-aar" class="view" hidden>
+      <div class="aar-head">
+        <button class="btn ghost icon" id="aarPrev" aria-label="Előző nap">‹</button>
+        <div class="aar-date" id="aarDate"></div>
+        <button class="btn ghost icon" id="aarNext" aria-label="Következő nap">›</button>
+      </div>
+
+      <form id="aarForm" class="aar" autocomplete="off">
+        <label class="q">
+          <span class="qn">1</span>
+          <span class="qt">Mi volt a terv?</span>
+          <span class="qh">Mit akartam elérni aznap?</span>
+          <textarea name="plan" rows="3"></textarea>
+        </label>
+        <label class="q">
+          <span class="qn">2</span>
+          <span class="qt">Mi történt valójában?</span>
+          <span class="qh">A tények, értékelés nélkül.</span>
+          <textarea name="actual" rows="3"></textarea>
+        </label>
+        <label class="q">
+          <span class="qn">3</span>
+          <span class="qt">Miért volt eltérés?</span>
+          <span class="qh">Mi ment jól, mi nem, és mi okozta?</span>
+          <textarea name="why" rows="3"></textarea>
+        </label>
+        <label class="q">
+          <span class="qn">4</span>
+          <span class="qt">Mit csinálok legközelebb másképp?</span>
+          <span class="qh">Egy konkrét, megtehető lépés.</span>
+          <textarea name="next" rows="3"></textarea>
+        </label>
+      </form>
+      <div class="muted small center" id="aarStatus">A beírt szöveg automatikusan mentődik.</div>
+    </section>
+
+    <!-- NAPLÓ -->
+    <section id="view-log" class="view" hidden>
+      <div class="streak card" id="streak"></div>
+      <div id="logList" class="loglist"></div>
+    </section>
+
+    <!-- BEÁLLÍTÁSOK -->
+    <section id="view-settings" class="view" hidden>
+      <div class="card">
+        <h2>Google Naptár</h2>
+        <p class="muted small">Egyszeri beállítás: a Google Cloudban létrehozott <b>OAuth Client ID</b>. A lépéseket a README írja le.</p>
+        <label class="field">
+          <span>Client ID</span>
+          <input id="clientId" type="text" inputmode="url" placeholder="1234…apps.googleusercontent.com" spellcheck="false">
+        </label>
+        <div class="row">
+          <button class="btn" id="calConnect">Csatlakozás</button>
+          <button class="btn ghost" id="calDisconnect">Leválasztás</button>
+        </div>
+        <p class="muted small" id="calConnStatus"></p>
+      </div>
+
+      <div class="card">
+        <h2>Emlékeztetők</h2>
+        <p class="muted small">Ismétlődő naptáresemény lesz belőlük, így a riasztást a telefonod naptára küldi akkor is, ha az app zárva van.</p>
+        <div class="grid2">
+          <label class="field"><span>Reggeli brief</span><input id="tMorning" type="time"></label>
+          <label class="field"><span>Esti AAR</span><input id="tEvening" type="time"></label>
+        </div>
+        <div class="stack">
+          <button class="btn" id="remGcalMorning">Reggeli → Google Naptár</button>
+          <button class="btn" id="remGcalEvening">Esti → Google Naptár</button>
+          <button class="btn ghost" id="remIcs">Mindkettő .ics fájlként (iPhone)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Adatok</h2>
+        <p class="muted small">Az AAR-jaid csak ezen a telefonon tárolódnak. Időnként érdemes menteni őket.</p>
+        <div class="row">
+          <button class="btn ghost" id="exportBtn">Exportálás (JSON)</button>
+          <label class="btn ghost">Importálás<input id="importInput" type="file" accept="application/json" hidden></label>
+        </div>
+      </div>
+      <p class="muted small center">Napi parancs &amp; AAR · v1</p>
+    </section>
+  </main>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="brief" role="tab"><span class="ti">☀</span>Reggel</button>
+    <button data-tab="aar" role="tab"><span class="ti">✎</span>Este</button>
+    <button data-tab="log" role="tab"><span class="ti">☰</span>Napló</button>
+    <button data-tab="settings" role="tab"><span class="ti">⚙</span>Beállítás</button>
+  </nav>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
