@@ -528,45 +528,55 @@ $('#importInput').addEventListener('change', async (e) => {
 let introStep = 0;
 let introReturn = null;
 const introSteps = [
-  () => L('1/5  MIRE VALÓ') + THIN +
-    H('', 'Napi ciklus, két lépésben:') + BLANK +
-    H('REGGEL    ', 'NAPIPARANCS – mi a helyzet, mik a célok, mi a mai ütemterv.') +
-    H('NAPKÖZBEN ', 'végrehajtás.') +
-    H('ESTE      ', 'JELENTÉS (AAR) – 4 kérdés: mi volt a terv, mi történt, miért volt eltérés, mit csinálsz legközelebb másképp.') + BLANK +
-    H('', 'A célok (hosszú távú és heti) reggel és este is előtted vannak.'),
-  () => L('2/5  A NÉGY FÜL (lent)') + THIN +
-    H('PARANCS  ', 'A mai napiparancs. A [ ] jelre koppintva pipálod a heti célt.') +
-    H('JELENTÉS ', 'Esti AAR. Amit beírsz, magától mentődik. A [<] [>] jellel korábbi napra lapozol.') +
+  () => L('1/7  A RENDSZER') + THIN +
+    H('', 'Két app, egy közös tároló:') + BLANK +
+    H('MAC       ', 'IRÁNYÍTÓPULT – heti tervezés nagy képernyőn: hét, határidők, Fejürítő.') +
+    H('TELEFON   ', 'NAPI PARANCS (ez) – a nap: parancs, Fejürítő, esti jelentés.') +
+    H('TÁROLÓ    ', 'Upstash – ezen át látja mindkettő ugyanazt. Percenként és megnyitáskor szinkronizál.') + BLANK +
+    H('', 'Tervezni a Macen tervezel. Napközben a telefonnal élsz.'),
+  () => L('2/7  A NAPI CIKLUS') + THIN +
+    H('HÉTFŐ     ', 'Macen: heti terv. Fix pontok, határidők munkablokkjai, keretek (edzés, barátok, C1, feltöltődés).') +
+    H('REGGEL    ', 'PARANCS fül – mi a helyzet, mik a célok, mi a mai ütemterv.') +
+    H('NAPKÖZBEN ', 'FEJ fül – ami eszedbe jut vagy teendőként érkezik, diktáld be.') +
+    H('ESTE      ', 'JELENTÉS fül – 4 kérdés (AAR). 21:00 körül magától ez nyílik.') +
+    H('SZOMBAT   ', 'Kitekintés Claude-dal: mi hatott, min grindoltál feleslegesen.'),
+  () => L('3/7  A FÜLEK (lent)') + THIN +
+    H('PARANCS  ', 'Napiparancs. A [ ] jelre koppintva pipálod a heti célt.') +
+    H('FEJ      ', 'Fejürítő: beírás, diktálás, címke, áthúzás.') +
+    H('JELENTÉS ', 'Esti AAR. Magától mentődik. [<] [>] = korábbi nap.') +
     H('NAPLÓ    ', 'Az elmúlt 28 nap (X = leadva) és a korábbi jelentések.') +
-    H('BEÁLL.   ', 'Naptár-parancs, emlékeztetők, mentés.') + BLANK +
-    H('', 'A szögletes zárójeles szöveg mindig gomb, pl. [CÉLOK MÓDOSÍTÁSA].'),
-  () => L('3/5  HONNAN JÖN A NAPTÁR') + THIN +
-    H('', 'Az app nem fér hozzá közvetlenül az iCloud-naptárhoz. Ezt egy iPhone-parancs végzi:') + BLANK +
-    H('1. ', 'A „Napi brief” parancs kiolvassa a mai eseményeidet.') +
-    H('2. ', 'Megnyitja ezt az appot, és átadja őket.') +
-    H('3. ', 'Az app beírja őket a 3. VÉGREHAJTÁS pontba.') + BLANK +
-    H('', 'Reggel egy automatizálás magától lefuttatja. Napközben a [NAPTÁR BEOLVASÁSA] gomb frissít.') +
-    H('', 'Az összerakás lépései: BEÁLL. fül, 1. pont.'),
+    H('BEÁLL.   ', 'Szinkron, naptár-parancs, emlékeztetők, mentés.') + BLANK +
+    H('', 'A szögletes zárójeles szöveg mindig gomb, pl. [TERV SZERKESZTÉSE].'),
+  () => L('4/7  A MAI TERV') + THIN +
+    H('', 'A PARANCS fül 3. VÉGREHAJTÁS pontja a Mac heti tervének mai napját mutatja.') + BLANK +
+    H('1. ', 'Koppints: [TERV SZERKESZTÉSE].') +
+    H('2. ', 'Írd át az időt vagy a nevet, [X] = törlés, [+ ÚJ BLOKK] = új.') +
+    H('3. ', '[KÉSZ]. A változás a Macen is megjelenik.') + BLANK +
+    H('', '<span class="dim">A „(védett)” blokk a te védett időd: a rendszer ide semmit nem tesz magától.</span>'),
+  () => L('5/7  FEJÜRÍTŐ') + THIN +
+    H('BEÍRÁS   ', 'FEJ fül → ÚJ: mező. Diktáláshoz a billentyűzet mikrofonja. A Siri magyarul nem tud, a diktálás igen.') +
+    H('CÍMKE    ', 'Beírás előtt koppints egyre: ÉRME / VÁLL. / EGYETEM / CEMS / SZEM. Lehet címke nélkül is.') +
+    H('ÁTHÚZÁS  ', 'A [ ] jel. Az áthúzás mindig a tiéd.') + BLANK +
+    H('A MACEN  ', 'Irányítópult → jobb oldalsáv → Fejürítő. A „Claude-nak” gomb kimásolja a címke nélküli sorokat. Illeszd be az Irányítópult chatbe, és Claude besorolja őket.'),
+  () => L('6/7  ADATOK ÉS SZINKRON') + THIN +
+    H('- ', 'Az adat ezen a telefonon és a saját Upstash-tárolódban van. Előfizetés nincs.') +
+    H('- ', 'A tároló kulcsa (token) csak a te két eszközödön van. Ne oszd meg.') +
+    H('- ', 'Ha a lap alján „Szinkron hiba” áll: nézd meg a netet, majd BEÁLL. → [MENTÉS ÉS SZINKRON].') +
+    H('- ', 'Mentés: BEÁLL. → [EXPORTÁLÁS], a Macen a meghajtó ikon.') + BLANK +
+    H('', '<span class="dim">Mindig ugyanabban a böngészőben használd. Ha 7 napig nem nyitod meg, a böngésző törölheti a helyi adatot, de a szinkron visszahozza.</span>'),
   () => {
-    const ever = store.get('calEver', false);
     const auto = store.get('autoDone', false);
-    const wk = goals.weeks[currentWeekKey()] || [];
-    const box = (ok) => `[${ok ? 'X' : '&nbsp;'}] `;
-    return L('4/5  ELSŐ BEÁLLÍTÁS (ellenőrzőlista)') + THIN +
-      H(box(true), 'App megnyitva ebben a böngészőben.', 3, 4) +
-      H(box(ever), `„Napi brief” parancs összerakva és lefutott.${ever ? '' : ' <button class="tx" data-goto="settings">[HOGYAN?]</button>'}`, 3, 4) +
-      H(`<button class="tx" id="autoToggle">${box(auto)}</button>`, 'Reggeli és esti automatizálás beállítva. (Ezt te pipálod ki.)', 3, 4) +
-      H(box(goals.long.length > 0), 'Legalább 1 hosszú távú cél.', 3, 4) +
-      H(box(wk.length > 0), 'Legalább 1 heti cél.', 3, 4) + BLANK +
-      H('', 'Célt a PARANCS fülön veszel fel: [CÉLOK MÓDOSÍTÁSA].') +
-      H('', '<span class="dim">Nem kell most mindennek készen lennie. A lista később is itt van: BEÁLL. → [ELIGAZÍTÁS ÚJRA].</span>');
+    const home = store.get('homeDone', false);
+    const ok = syncOn() && /rendben/.test(syncState);
+    const mac = !!planWeek();
+    const box = (v) => `[${v ? 'X' : '&nbsp;'}] `;
+    return L('7/7  ELLENŐRZŐLISTA') + THIN +
+      H(box(ok), `Telefon szinkron beállítva.${ok ? '' : ' <button class="tx" data-goto="settings">[BEÁLL.]</button>'}`, 3, 4) +
+      H(box(mac), `Mac szinkron beállítva (Irányítópult → Szinkron gomb).${mac ? '' : ' <span class="dim">A mai terv még nem jött át.</span>'}`, 3, 4) +
+      H(`<button class="tx" id="homeToggle">${box(home)}</button>`, 'Az app a főképernyőn (Megosztás → Főképernyőhöz adás). Ezt te pipálod.', 3, 4) +
+      H(`<button class="tx" id="autoToggle">${box(auto)}</button>`, 'Esti emlékeztető beállítva (BEÁLL. 2.). Ezt is te pipálod.', 3, 4) + BLANK +
+      H('', '<span class="dim">Nem kell most mindennek készen lennie. Később is itt van: BEÁLL. → [ELIGAZÍTÁS ÚJRA].</span>');
   },
-  () => L('5/5  ADATAID') + THIN +
-    H('', 'Az adat ezen a telefonon, ebben a böngészőben van. Ha bekapcsolod a szinkront (BEÁLL. 4.), a saját Upstash-tárolódon át a Mac Irányítópulttal is megosztja.') + BLANK +
-    H('- ', 'Mindig ugyanabban a böngészőben használd (amit a parancs megnyit).') +
-    H('- ', 'Ha 7 napig nem nyitod meg, a böngésző törölheti az adatokat.') +
-    H('- ', 'Mentés: BEÁLL. → [EXPORTÁLÁS]. Hetente egyszer elég.') + BLANK +
-    H('', 'Ennyi. Indulhat.'),
 ];
 function renderIntro() {
   const last = introStep === introSteps.length - 1;
@@ -581,13 +591,13 @@ function openIntro(step = 0) {
   renderIntro(); window.scrollTo(0, 0);
 }
 function closeIntro() {
-  store.set('introSeen', true);
+  store.set('introSeen5', true);
   $('.tabs').hidden = false;
   showTab(introReturn || startTab());
 }
 // A „[HOGYAN?]” gomb a beállításokra visz: előtte lezárjuk az eligazítást.
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#view-intro [data-goto]')) { store.set('introSeen', true); $('.tabs').hidden = false; }
+  if (e.target.closest('#view-intro [data-goto]')) { store.set('introSeen5', true); $('.tabs').hidden = false; }
 }, true);
 document.addEventListener('click', (e) => {
   const id = e.target.closest('button')?.id;
@@ -598,6 +608,7 @@ document.addEventListener('click', (e) => {
   if (id === 'introPrev') { introStep--; renderIntro(); window.scrollTo(0, 0); }
   if (id === 'introSkip') closeIntro();
   if (id === 'autoToggle') { store.set('autoDone', !store.get('autoDone', false)); renderIntro(); }
+  if (id === 'homeToggle') { store.set('homeDone', !store.get('homeDone', false)); renderIntro(); }
 });
 $('#openIntro').addEventListener('click', () => { introReturn = 'settings'; openIntro(0); });
 
@@ -609,7 +620,7 @@ setInterval(() => {
   if (!$('#view-brief').hidden && !goalsEditing && !planEditing) renderBrief();
 }, 30000);
 const firstTab = importFromHash();
-if (!store.get('introSeen', false)) { introReturn = firstTab; openIntro(0); } else showTab(firstTab || startTab());
+if (!store.get('introSeen5', false)) { introReturn = firstTab; openIntro(0); } else showTab(firstTab || startTab());
 
 window.addEventListener('hashchange', () => { const t = importFromHash(); if (t) showTab(t); });
 document.addEventListener('visibilitychange', () => {
