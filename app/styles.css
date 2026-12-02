@@ -55,6 +55,10 @@ textarea:focus, input:focus { border-bottom-style: solid; }
 .q { display: block; margin-bottom: 1.5em; }
 .q .ln { display: block; }
 .field input { width: 8ch; }
+.field.sync { display: flex; gap: 1ch; }
+.field.sync input { flex: 1; width: auto; min-width: 0; }
+.pe input[name="t"] { width: 14ch; }
+.pe input[type="time"] { width: 7ch; }
 
 /* Célok szerkesztése */
 .gadd { display: flex; gap: 1ch; }
@@ -68,7 +72,7 @@ textarea:focus, input:focus { border-bottom-style: solid; }
 /* Fülek: sima szövegsor, az aktív fordított színnel */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--bg); border-top: 1px solid var(--text);
   padding: 0 0 env(safe-area-inset-bottom, 0px);
 }

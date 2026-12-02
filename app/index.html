@@ -22,6 +22,9 @@
     <!-- REGGEL: NAPIPARANCS -->
     <section id="view-brief" class="view doc" hidden></section>
 
+    <!-- NAPKÖZBEN: FEJÜRÍTŐ -->
+    <section id="view-fej" class="view doc" hidden></section>
+
     <!-- ESTE: JELENTÉS (AAR) -->
     <section id="view-aar" class="view doc" hidden>
       <div class="ln">JELENTÉS (AAR)</div>
@@ -79,15 +82,24 @@
       <div class="blank"></div>
 
       <div class="ln">3. ADATOK</div>
-      <div class="i1">Minden adat csak ezen a telefonon van. Rendszeresen exportálj.</div>
+      <div class="i1">Az adat ezen a telefonon van (és szinkronnal a saját tárolódban). Rendszeresen exportálj.</div>
       <div class="i1"><button class="tx" id="exportBtn">[EXPORTÁLÁS]</button> <label class="tx">[IMPORTÁLÁS]<input id="importInput" type="file" accept="application/json" hidden></label></div>
+      <div class="blank"></div>
+
+      <div class="ln">4. SZINKRON (Mac Irányítópult)</div>
+      <div class="i1">Upstash → az adatbázisod → REST API: az URL és a token. Ugyanezt írd be a Mac appban is (Szinkron gomb).</div>
+      <label class="i1 field sync">URL: <input id="sUrl" name="t" type="url" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+      <label class="i1 field sync">TOKEN: <input id="sTok" name="t" type="password" autocomplete="off"></label>
+      <div class="i1"><button class="tx" id="sSave">[MENTÉS ÉS SZINKRON]</button></div>
+      <div class="i1 dim" id="sStatus"></div>
       <div class="rule"></div>
-      <div class="ln">v4</div>
+      <div class="ln">v5</div>
     </section>
   </main>
 
   <nav class="tabs" role="tablist">
     <button data-tab="brief" role="tab">PARANCS</button>
+    <button data-tab="fej" role="tab">FEJ</button>
     <button data-tab="aar" role="tab">JELENTÉS</button>
     <button data-tab="log" role="tab">NAPLÓ</button>
     <button data-tab="settings" role="tab">BEÁLL.</button>

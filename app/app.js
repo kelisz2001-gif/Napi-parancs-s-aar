@@ -27,9 +27,9 @@ const APP_URL = location.href.split('#')[0].split('?')[0];
 const settings = Object.assign({ evening: '21:00' }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 const aars = store.get('aar', {});
-const saveAars = () => store.set('aar', aars);
+const saveAars = () => { store.set('aar', aars); syncSoon(); };
 const goals = Object.assign({ long: [], weeks: {} }, store.get('goals', {}));
-const saveGoals = () => store.set('goals', goals);
+const saveGoals = () => { goals.upd = Date.now(); store.set('goals', goals); syncSoon(); };
 ['gtoken', 'calConnected'].forEach(store.del); // v1 (Google) maradványok
 
 /* ---------- Szöveges építőelemek ---------- */
@@ -49,6 +49,7 @@ function showTab(name) {
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${name}`; });
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   if (name === 'brief') renderBrief();
+  if (name === 'fej') renderFej();
   if (name === 'aar') renderAar();
   if (name === 'log') renderLog();
   if (name === 'settings') renderSettings();
@@ -175,7 +176,10 @@ function todaysEvents() {
 function renderBrief() {
   const now = new Date();
   const cache = todaysEvents();
-  const events = cache ? cache.events : [];
+  const blocks = todayBlocks();
+  const events = (cache ? cache.events : []).concat(blocks.map(blockEvent))
+    .sort((a, b) => new Date(a.start) - new Date(b.start));
+  const hasPlan = !!planWeek();
   const allDay = events.filter((e) => e.allDay);
   const timed = events.filter((e) => !e.allDay);
   const next = timed.find((e) => new Date(e.start) > now);
@@ -187,11 +191,12 @@ function renderBrief() {
   h += RULE;
 
   h += L('1. HELYZET');
-  if (cache) {
+  if (cache || hasPlan) {
     h += H('', `Mai események: ${events.length}.`);
     h += H('', `Első kezdés: ${timed.length ? hm(new Date(timed[0].start)) : 'nincs'}.`);
     h += H('', next ? `Következő: ${hm(new Date(next.start))} ${esc(next.title)}.` : 'Következő: nincs.');
-    h += H('', `<span class="dim">Naptár beolvasva: ${hm(new Date(cache.at))}.</span> ${run}`);
+    if (cache) h += H('', `<span class="dim">Naptár beolvasva: ${hm(new Date(cache.at))}.</span> ${run}`);
+    if (hasPlan) h += H('', `<span class="dim">Terv a Macről. ${esc(syncLine())}</span>`);
   } else {
     h += H('', `Naptáradat: NINCS. ${run}`);
   }
@@ -202,7 +207,9 @@ function renderBrief() {
   h += BLANK;
 
   h += L('3. VÉGREHAJTÁS (ütemterv)');
-  if (!cache) h += H('', 'Nincs adat. Lásd 1. pont.');
+  if (planEditing) { h += planEditorHtml(); }
+  else {
+  if (!cache && !hasPlan) h += H('', 'Nincs adat. Lásd 1. pont.');
   else if (!events.length) h += H('', 'Nincs időponthoz kötött feladat.');
   allDay.forEach((e) => { h += H('EGÉSZ NAP   ', esc(e.title)); });
   let nowPlaced = false;
@@ -217,6 +224,8 @@ function renderBrief() {
     h += en <= now ? row.replace('class="h"', 'class="h past"') : row;
   }
   if (timed.length && !nowPlaced) h += nowLine();
+  }
+  if (hasPlan) h += H('', `<button class="tx" data-pedit>${planEditing ? '[KÉSZ]' : '[TERV SZERKESZTÉSE]'}</button>`);
   h += BLANK;
 
   const filed = isFilled(aars[aarDefaultDay()]);
@@ -257,10 +266,166 @@ $('#aarForm').addEventListener('input', () => {
     const f = $('#aarForm');
     const entry = { savedAt: Date.now() };
     ['plan', 'actual', 'why', 'next'].forEach((k) => { entry[k] = f.elements[k].value; });
-    if (isFilled(entry)) aars[aarDay] = entry; else delete aars[aarDay];
+    aars[aarDay] = entry; // üresen is megmarad, hogy a törlés is átmenjen a szinkronon
     saveAars();
     $('#aarStatus').textContent = `MENTVE: ${hm(new Date())}`;
   }, 500);
+});
+
+
+/* ---------- Szinkron a Mac „Irányítópult” appal (Upstash Redis REST) ----------
+   Hash-ek: fej (Fejürítő), het (heti terv), aar (jelentések); kulcs: celok.
+   Elemenként a frissebb nyer (upd / savedAt = ezredmásodperc). */
+const sync = Object.assign({ url: '', token: '' }, store.get('sync', {}));
+const fej = store.get('fej', {});
+const plan = store.get('plan', {});
+let syncing = false; let syncAgain = false; let syncTimer = null;
+let syncState = store.get('syncState', '');
+const syncOn = () => !!(sync.url && sync.token);
+function syncLine() { return syncOn() ? (syncState || 'Szinkron: még nem futott.') : 'Szinkron: kikapcsolva (BEÁLL. 4.).'; }
+function syncSoon(ms = 1500) { if (!syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+async function redis(cmds) {
+  const r = await fetch(sync.url.replace(/\/+$/, '') + '/pipeline', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + sync.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cmds),
+  });
+  if (!r.ok) throw new Error(r.status === 401 ? 'hibás token' : 'HTTP ' + r.status);
+  return (await r.json()).map((x) => { if (x.error) throw new Error(x.error); return x.result; });
+}
+function pairs(arr) {
+  const o = {};
+  for (let i = 0; i + 1 < (arr || []).length; i += 2) { try { o[arr[i]] = JSON.parse(arr[i + 1]); } catch { /* */ } }
+  return o;
+}
+async function syncNow() {
+  if (!syncOn()) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  try {
+    const [rf, rh, ra, rc] = await redis([['HGETALL', 'fej'], ['HGETALL', 'het'], ['HGETALL', 'aar'], ['GET', 'celok']]);
+    const cmds = [];
+    let changed = false;
+    const merge = (local, remote, ver, key) => {
+      const out = [];
+      for (const [k, v] of Object.entries(remote)) if (!local[k] || ver(v) > ver(local[k])) { local[k] = v; changed = true; }
+      for (const [k, v] of Object.entries(local)) { const r = remote[k]; if (!r || ver(v) > ver(r)) out.push(k, JSON.stringify(v)); }
+      if (out.length) cmds.push(['HSET', key, ...out]);
+    };
+    merge(fej, pairs(rf), (x) => x.upd || 0, 'fej');
+    merge(plan, pairs(rh), (x) => x.upd || 0, 'het');
+    merge(aars, pairs(ra), (x) => x.savedAt || 0, 'aar');
+    let rg = null; try { rg = rc ? JSON.parse(rc) : null; } catch { /* */ }
+    if (rg && (rg.upd || 0) > (goals.upd || 0)) { goals.long = rg.long || []; goals.weeks = rg.weeks || {}; goals.upd = rg.upd; changed = true; }
+    else if (goals.upd && (!rg || goals.upd > (rg.upd || 0))) cmds.push(['SET', 'celok', JSON.stringify(goals)]);
+    if (cmds.length) await redis(cmds);
+    store.set('fej', fej); store.set('plan', plan); store.set('aar', aars); store.set('goals', goals);
+    syncState = `Szinkron rendben: ${hm(new Date())}.`;
+    if (changed) rerenderOpen();
+  } catch (err) {
+    syncState = `Szinkron hiba ${hm(new Date())}: ${err.message || err}.`;
+  } finally {
+    store.set('syncState', syncState);
+    syncing = false;
+    if (syncAgain) { syncAgain = false; syncSoon(500); }
+    if (!$('#view-settings').hidden) $('#sStatus').textContent = syncLine();
+  }
+}
+function rerenderOpen() {
+  if (!$('#view-fej').hidden) renderFej(true);
+  if (!$('#view-brief').hidden && !planEditing && !goalsEditing) renderBrief();
+  if (!$('#view-log').hidden) renderLog();
+}
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))).toUpperCase();
+const isoNow = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+/* ---------- Mai terv a Macről ---------- */
+let planEditing = false;
+function mondayKey(d = new Date()) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return dayKey(x); }
+function planWeek() { return plan[mondayKey()] || null; }
+function todayIdx() { return (new Date().getDay() + 6) % 7; }
+function todayBlocks() {
+  const w = planWeek(); if (!w) return [];
+  return (w.blocks || []).filter((b) => b.day === todayIdx()).sort((a, b) => a.start - b.start);
+}
+const mm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+function blockEvent(b) {
+  const base = new Date(); base.setHours(0, 0, 0, 0);
+  const at = (m) => new Date(base.getTime() + m * 60000);
+  const lock = (b.kind === 'vedett' || b.kind === 'barat') ? ' (védett)' : '';
+  return { title: (b.title || '(nincs cím)') + lock, allDay: false, start: at(b.start).toISOString(), end: at(b.end).toISOString() };
+}
+function planEditorHtml() {
+  let h = H('', '<span class="dim">Ez a Mac heti tervének mai napja. Amit itt átírsz, a Macen is átíródik.</span>');
+  todayBlocks().forEach((b) => {
+    h += `<div class="pe h" style="--in:3ch"><input type="time" step="900" data-pb="${b.id}" data-f="start" value="${mm(b.start)}">–<input type="time" step="900" data-pb="${b.id}" data-f="end" value="${mm(b.end)}"> <input name="t" data-pb="${b.id}" data-f="title" value="${esc(b.title)}" aria-label="Megnevezés"> <button class="tx" data-pdel="${b.id}">[X]</button></div>`;
+  });
+  h += H('', '<button class="tx" data-padd>[+ ÚJ BLOKK]</button>');
+  return h;
+}
+function touchPlan() { const w = planWeek(); if (!w) return; w.upd = Date.now(); store.set('plan', plan); syncSoon(); }
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-pedit]')) { planEditing = !planEditing; renderBrief(); return; }
+  const w = planWeek(); if (!w) return;
+  const del = e.target.closest('[data-pdel]');
+  if (del) { w.blocks = w.blocks.filter((b) => b.id !== del.dataset.pdel); touchPlan(); renderBrief(); return; }
+  if (e.target.closest('[data-padd]')) {
+    const s = Math.min(22 * 60, Math.ceil(nowMinutes() / 15) * 15);
+    w.blocks.push({ id: newId(), title: 'Új blokk', kind: 'egyeb', area: 'szemelyes', day: todayIdx(), start: s, end: s + 60 });
+    touchPlan(); renderBrief();
+  }
+});
+document.addEventListener('change', (e) => {
+  const el = e.target.closest('[data-pb]'); if (!el) return;
+  const w = planWeek(); const b = w && w.blocks.find((x) => x.id === el.dataset.pb); if (!b) return;
+  if (el.dataset.f === 'title') b.title = el.value.trim() || b.title;
+  else if (el.value) {
+    const v = minutesOf(el.value);
+    if (el.dataset.f === 'start') { const dur = b.end - b.start; b.start = v; b.end = Math.min(24 * 60, v + dur); } else if (v > b.start) b.end = v;
+  }
+  touchPlan();
+});
+
+/* ---------- Fejürítő ---------- */
+const AREA = { erme: 'ÉRME', vallalkozas: 'VÁLL.', egyetem: 'EGYETEM', cems: 'CEMS', szemelyes: 'SZEM.' };
+let fejArea = null;
+function renderFej(keepInput) {
+  const typed = keepInput ? ($('#fejForm input') || {}).value || '' : '';
+  const all = Object.values(fej).filter((n) => !n.deleted);
+  const open = all.filter((n) => !n.struck).sort((a, b) => new Date(b.created) - new Date(a.created));
+  const struckN = all.length - open.length;
+  let h = L('FEJÜRÍTŐ') + RULE;
+  h += '<form id="fejForm" class="gadd" autocomplete="off"><span>ÚJ:</span><input name="t" maxlength="300" enterkeyhint="done" aria-label="Új sor"><button class="tx">[+]</button></form>';
+  h += L('CÍMKE: ' + Object.entries(AREA).map(([k, v]) => `<button class="tx${fejArea === k ? '' : ' dim'}" data-farea="${k}">${fejArea === k ? '[' + v + ']' : v}</button>`).join(' '));
+  h += L('<span class="dim">Diktálás: koppints a mezőbe, majd a billentyűzet mikrofonjára.</span>');
+  h += RULE;
+  if (!open.length) h += L('Üres.');
+  open.forEach((n) => {
+    h += H('<button class="tx" data-fstrike="' + n.id + '" aria-label="Áthúzás">[&nbsp;]</button> ',
+      esc(n.text) + (n.area ? ` <span class="dim">(${AREA[n.area] || esc(n.area)})</span>` : ''), 0, 4);
+  });
+  if (struckN) h += L(`<span class="dim">Áthúzva: ${struckN}.</span>`);
+  h += RULE + L(`<span class="dim">${esc(syncLine())}</span>`);
+  $('#view-fej').innerHTML = h;
+  if (typed) $('#fejForm input').value = typed;
+}
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'fejForm') return;
+  e.preventDefault();
+  const text = e.target.elements.t.value.trim(); if (!text) return;
+  const id = newId();
+  fej[id] = { id, text, area: fejArea, created: isoNow(), struck: false, upd: Date.now() };
+  store.set('fej', fej); fejArea = null; renderFej(); syncSoon(500);
+  $('#fejForm input').focus();
+});
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-farea]');
+  if (a) { fejArea = fejArea === a.dataset.farea ? null : a.dataset.farea; renderFej(true); return; }
+  const s = e.target.closest('[data-fstrike]');
+  if (s && fej[s.dataset.fstrike]) {
+    const n = fej[s.dataset.fstrike]; n.struck = true; n.upd = Date.now();
+    store.set('fej', fej); renderFej(true); syncSoon(500); toast('Áthúzva.');
+  }
 });
 
 /* ---------- Napló ---------- */
@@ -300,8 +465,16 @@ document.addEventListener('click', (e) => {
 /* ---------- Beállítások ---------- */
 function renderSettings() {
   $('#tEvening').value = settings.evening;
+  $('#sUrl').value = sync.url; $('#sTok').value = sync.token;
+  $('#sStatus').textContent = syncLine();
   $$('.appurl').forEach((el) => { el.textContent = APP_URL; });
 }
+$('#sSave').addEventListener('click', () => {
+  sync.url = $('#sUrl').value.trim(); sync.token = $('#sTok').value.trim();
+  store.set('sync', sync);
+  $('#sStatus').textContent = syncOn() ? 'Szinkron indul…' : 'Szinkron: kikapcsolva.';
+  syncNow();
+});
 $('#tEvening').addEventListener('change', (e) => { settings.evening = e.target.value || '21:00'; saveSettings(); });
 $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
   const text = b.dataset.copy === 'aar' ? `${APP_URL}#aar` : `${APP_URL}#cal=`;
@@ -382,7 +555,7 @@ const introSteps = [
       H('', '<span class="dim">Nem kell most mindennek készen lennie. A lista később is itt van: BEÁLL. → [ELIGAZÍTÁS ÚJRA].</span>');
   },
   () => L('5/5  ADATAID') + THIN +
-    H('', 'Minden adat csak ezen a telefonon, ebben a böngészőben van. Szerverre semmi nem megy.') + BLANK +
+    H('', 'Az adat ezen a telefonon, ebben a böngészőben van. Ha bekapcsolod a szinkront (BEÁLL. 4.), a saját Upstash-tárolódon át a Mac Irányítópulttal is megosztja.') + BLANK +
     H('- ', 'Mindig ugyanabban a böngészőben használd (amit a parancs megnyit).') +
     H('- ', 'Ha 7 napig nem nyitod meg, a böngésző törölheti az adatokat.') +
     H('- ', 'Mentés: BEÁLL. → [EXPORTÁLÁS]. Hetente egyszer elég.') + BLANK +
@@ -426,7 +599,7 @@ function startTab() {
   return (new Date().getHours() < 4 || nowMinutes() >= minutesOf(settings.evening) - 60) ? 'aar' : 'brief';
 }
 setInterval(() => {
-  if (!$('#view-brief').hidden && !goalsEditing) renderBrief();
+  if (!$('#view-brief').hidden && !goalsEditing && !planEditing) renderBrief();
 }, 30000);
 const firstTab = importFromHash();
 if (!store.get('introSeen', false)) { introReturn = firstTab; openIntro(0); } else showTab(firstTab || startTab());
@@ -435,8 +608,10 @@ window.addEventListener('hashchange', () => { const t = importFromHash(); if (t)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if ($('#view-aar').hidden) aarDay = aarDefaultDay();
-  if (!$('#view-brief').hidden) renderBrief();
+  if (!$('#view-brief').hidden && !planEditing) renderBrief();
+  syncSoon(100);
 });
+syncSoon(300);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
