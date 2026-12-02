@@ -166,6 +166,13 @@ function importFromHash() {
     return 'brief';
   }
   if (h === '#aar' || h === '#brief') { history.replaceState(null, '', APP_URL); return h.slice(1); }
+  // Szinkron-beállító link: …#szinkron=<adatbázis címe>  (csak a cím; a tokent te illeszted be)
+  if (h.startsWith('#szinkron=')) {
+    let u = ''; try { u = decodeURIComponent(h.slice(10)); } catch { /* */ }
+    if (/^https:\/\/[a-z0-9.-]+\.upstash\.io\/?$/i.test(u)) { sync.url = u.replace(/\/$/, ''); store.set('sync', sync); }
+    history.replaceState(null, '', APP_URL);
+    return 'settings';
+  }
   return null;
 }
 
